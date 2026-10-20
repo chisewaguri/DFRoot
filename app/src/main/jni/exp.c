@@ -377,24 +377,25 @@ static int patch_ko(void) {
     printf("Using KMI: android%d-%d.%d\n",
              ko->android_release, ko->kver_major, ko->kver_minor);
 
-    /* Overwrite the ksud_path module-param slot inside the ko image. The
-     * module initializer reserves 160 bytes (22-char marker + underscore
+    size_t len;
+    char *buf = pad16(ko->start, (size_t)(ko->end - ko->start), &len);
+    if (!buf) { printf("patch: %s - pad16 alloc failed\n", libcxx_ko_target); return -1; }
+
+    /* Overwrite the ksud_path module-param slot in the heap copy of the ko.
+     * The blob itself is .incbin'd into .rodata and must not be written.
+     * The module initializer reserves 160 bytes (22-char marker + underscore
      * padding + NULs) so the slot is in .data, not .bss, and survives being
      * read from the file. */
     {
-        char *slot = memmem(ko->start, (size_t)(ko->end - ko->start),
-                            "DFROOT_KSUD_PATH_SLOT", 21);
-        if (!slot || slot + 160 > ko->end) {
-            printf("ksud_path slot not found in ko image\n"); return 1;
+        char *slot = memmem(buf, len, "DFROOT_KSUD_PATH_SLOT", 21);
+        if (!slot || slot + 160 > buf + len) {
+            printf("ksud_path slot not found in ko image\n"); free(buf); return 1;
         }
         memset(slot, 0, 160);
         strncpy(slot, g_ksud_path, 159);
         printf("ko ksud_path: %s\n", g_ksud_path);
     }
 
-    size_t len;
-    char *buf = pad16(ko->start, (size_t)(ko->end - ko->start), &len);
-    if (!buf) { printf("patch: %s - pad16 alloc failed\n", libcxx_ko_target); return -1; }
     printf("patch: %s <- dfroot.ko (%zu bytes)\n", libcxx_ko_target, len);
     int ret = patch_file_cbc(libcxx_ko_target, buf, len, 0, 1);
     free(buf);

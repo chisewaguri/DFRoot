@@ -42,7 +42,7 @@ jobs:
         git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
         cd dirtyfrag-lkm
-        make
+        make -j$(nproc)
         cd ..
 
         cp dirtyfrag-lkm/dirtyfrag.ko "dirtyfrag-${{ matrix.kmi }}.ko"
@@ -68,6 +68,7 @@ jobs:
       with:
         name: dirtyfrag-ko-${{ matrix.kmi }}
         path: app/src/main/jni/ko/dirtyfrag-${{ matrix.kmi }}.ko
+        retention-days: 1
 
   build-apk:
     name: Build DirtyFrag APK
@@ -96,6 +97,9 @@ jobs:
       with:
         distribution: temurin
         java-version: '17'
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@v6
 
     - name: Build release APK
       run: ./gradlew :app:assembleRelease
